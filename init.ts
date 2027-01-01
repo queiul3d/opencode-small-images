@@ -125,7 +125,7 @@ export default plugin.defineWindow((ctx) => {
                     radius: 8,
                     center: true,
                   },
-                  [ui.icon("image-off", { size: 48, color: "text-weak" })],
+                  [ui.icon("image-off", { size: 32, color: "text-weak" })],
                 ),
                 ui.text(item.label, { size: 12, color: "text-weak" }),
               ])
