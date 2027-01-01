@@ -35,6 +35,12 @@ export default plugin.defineWindow((ctx) => {
   const ConsoleSvc = ctx.GetService("Console")
   const changed = ctx.CreateSignal()
   const cache = new Map() // src -> { id, error, pending, catError }
+  // Serialize absolute-path loads: concurrent Process spawns collide.
+  let loadChain = Promise.resolve()
+  function enqueueAbsolute(entry, src) {
+    loadChain = loadChain.then(() => loadAbsolute(entry, src)).catch(() => {})
+    return loadChain
+  }
 
   async function loadAbsolute(entry, src) {
     try {
@@ -72,7 +78,7 @@ export default plugin.defineWindow((ctx) => {
       entry = { id: Images.Load(src, { maxSize: 1024 }), error: null, pending: false }
     } else if (src.startsWith("/")) {
       entry = { id: null, error: null, pending: true, catError: null }
-      void loadAbsolute(entry, src)
+      void enqueueAbsolute(entry, src)
     } else {
       const id = Images.LoadWorkspace(src, { maxSize: 1024 })
       entry = { id, error: id ? null : "unavailable in workspace", pending: false }
@@ -204,12 +210,12 @@ export default plugin.defineWindow((ctx) => {
       }
 
       return view.Memo("images", memoKey, () =>
-        ui.col(
-          { gap: 4, w: "full" },
+        ui.frame(
+          { direction: "col", gap: 4, w: "full" },
           rows.map((r, idx) => {
             const partial = idx === rows.length - 1 && r.sum < targetSum
-            return ui.row(
-              { w: "full", gap: 4 },
+            return ui.frame(
+              { direction: "row", w: "full", gap: 4 },
               r.tiles.map((t) => tileFor(t, partial, (t.aspect / r.sum) * 100)),
             )
           }),
