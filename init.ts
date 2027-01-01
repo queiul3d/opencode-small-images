@@ -30,6 +30,7 @@ function parse(code) {
 export default plugin.defineWindow((ctx) => {
   const Images = ctx.GetService("Images")
   const Process = ctx.GetService("Process")
+  const Composer = ctx.GetService("Composer")
   const ConsoleSvc = ctx.GetService("Console")
   const changed = ctx.CreateSignal()
   const cache = new Map() // src -> { id, error, pending, catError }
@@ -131,7 +132,8 @@ export default plugin.defineWindow((ctx) => {
               ])
             }
             const height = heightOf(item) ?? siblingHeight
-            return ui.col({ gap: 4 }, [
+            const isLocal = !/^(https?:|data:)/i.test(item.src)
+            const tile = [
               ui.image(
                 {
                   image: item.entry.id ?? undefined,
@@ -145,7 +147,23 @@ export default plugin.defineWindow((ctx) => {
                 ui.text(item.label, { size: 12, color: "text-weak" }),
               ),
               ui.text(item.label, { size: 12, color: "text-weak" }),
-            ])
+            ]
+            if (isLocal) {
+              tile.push(
+                ui.button({
+                  text: "Attach",
+                  icon: "attach",
+                  size: "small",
+                  label: `Attach ${item.label} to chat`,
+                  onPress: view.Handler(() => {
+                    const id = Composer.AttachFile({ path: item.src })
+                    if (id) Composer.Focus()
+                    else Composer.InsertText(item.src)
+                  }),
+                }),
+              )
+            }
+            return ui.col({ gap: 4 }, tile)
           }),
         ),
       )
