@@ -33,6 +33,8 @@ export default plugin.defineWindow((ctx) => {
   const Images = ctx.GetService("Images")
   const Process = ctx.GetService("Process")
   const ConsoleSvc = ctx.GetService("Console")
+  const WindowsSvc = ctx.GetService("Windows")
+  const LayoutSvc = ctx.GetService("Layout")
   const changed = ctx.CreateSignal()
   const cache = new Map() // src -> { id, error, pending, catError }
   // Serialize absolute-path loads: concurrent Process spawns collide.
@@ -139,13 +141,36 @@ export default plugin.defineWindow((ctx) => {
       }
       if (row.length) rows.push({ tiles: row, sum })
 
+      // Definite pane width estimate: flex/percentage widths shrink-wrap
+      // inside the code-block container, so justified rows are sized in
+      // points from the window bounds (minus nav sidebar, file sidebar
+      // when open, an open side region, and message padding).
+      const paneWidth = (() => {
+        try {
+          const b = typeof WindowsSvc.ParentBounds === "function" ? WindowsSvc.ParentBounds() : null
+          if (!b?.width) return null
+          let w = b.width - 348
+          try {
+            const sb = typeof LayoutSvc.PanelSidebar === "function" ? LayoutSvc.PanelSidebar() : null
+            if (sb?.opened && sb.width) w -= sb.width
+          } catch {}
+          try {
+            if (typeof LayoutSvc.RegionOpen === "function" && LayoutSvc.RegionOpen()) w -= 360
+          } catch {}
+          return Math.max(320, Math.round(w))
+        } catch {
+          return null
+        }
+      })()
+
       // Incomplete final row (aspect sum below target): render at the
       // target height, left-aligned, instead of stretching to full width
       // (which makes a lone/empty tile below enormously tall).
-      const tileFor = ({ item, aspect }, fixed, pct) => {
-        const tileW = Math.round(aspect * width)
-        const boxProps = fixed
-          ? { w: tileW, h: width, help: item.label }
+      // dims=null falls back to percentage widths (no definite pane width).
+      const tileFor = ({ item, aspect }, dims, pct) => {
+        const tileW = dims ? dims.w : Math.round(aspect * width)
+        const boxProps = dims
+          ? { w: dims.w, h: dims.h, help: item.label }
           : { w: "full", aspect, help: item.label }
         let framed
         if (item.status === "failed") {
@@ -162,11 +187,11 @@ export default plugin.defineWindow((ctx) => {
         } else if (item.entry.id) {
           framed = ui.box({ ...boxProps, radius: 8 }, [
             ui.image(
-              fixed
+              dims
                 ? {
                     image: item.entry.id,
-                    w: tileW,
-                    h: width,
+                    w: dims.w,
+                    h: dims.h,
                     fit: "contain",
                     radius: 8,
                     preview: true,
@@ -196,11 +221,11 @@ export default plugin.defineWindow((ctx) => {
           })
         }
         return ui.col(
-          fixed ? { gap: 4 } : { gap: 4, w: `${pct}%` },
+          dims ? { gap: 4, w: dims.w } : { gap: 4, w: `${pct}%` },
           [
             framed,
             ui.text(item.label, { size: 12, color: "text-weak" }, {
-              w: fixed ? tileW : "full",
+              w: dims ? dims.w : "full",
               maxLines: 1,
               fadeOut: true,
               help: item.label,
@@ -209,14 +234,23 @@ export default plugin.defineWindow((ctx) => {
         )
       }
 
-      return view.Memo("images", memoKey, () =>
+      const memoKey2 = `${memoKey}|${paneWidth ?? ""}`
+      return view.Memo("images", memoKey2, () =>
         ui.frame(
-          { direction: "col", gap: 4, w: "full" },
+          { direction: "col", gap: 4, w: paneWidth ?? "full" },
           rows.map((r, idx) => {
             const partial = idx === rows.length - 1 && r.sum < targetSum
+            const rowH = paneWidth ? (paneWidth - 4 * (r.tiles.length - 1)) / r.sum : null
             return ui.frame(
-              { direction: "row", w: "full", gap: 4 },
-              r.tiles.map((t) => tileFor(t, partial, (t.aspect / r.sum) * 100)),
+              { direction: "row", w: paneWidth ?? "full", gap: 4 },
+              r.tiles.map((t) => {
+                const dims = partial
+                  ? { w: Math.round(t.aspect * width), h: width }
+                  : rowH
+                    ? { w: Math.max(1, Math.round(t.aspect * rowH)), h: Math.round(rowH) }
+                    : null
+                return tileFor(t, dims, (t.aspect / r.sum) * 100)
+              }),
             )
           }),
         ),
