@@ -31,8 +31,6 @@ export default plugin.defineWindow((ctx) => {
   const Images = ctx.GetService("Images")
   const Process = ctx.GetService("Process")
   const Composer = ctx.GetService("Composer")
-  const App = ctx.GetService("App")
-  const Toast = ctx.GetService("Toast")
   const ConsoleSvc = ctx.GetService("Console")
   const changed = ctx.CreateSignal()
   const cache = new Map() // src -> { id, error, pending, catError }
@@ -165,40 +163,37 @@ export default plugin.defineWindow((ctx) => {
                       size: "small",
                       label: `Attach ${item.label} to chat`,
                       help: "Attach to chat",
-                      onPress: view.Handler(async () => {
-                        // No image-attach API exists (AttachFile makes a file
-                        // card), so copy the image to the clipboard as PNG;
-                        // pasting in the composer attaches it as an image.
-                        try {
-                          const abs = item.src.startsWith("/")
-                            ? item.src
-                            : `${Composer.Directory()}/${item.src}`
-                          const png = `${App.TempDir()}/attach.png`
-                          const conv = await Process.RunAsync({
-                            program: "/usr/bin/sips",
-                            args: ["-s", "format", "png", abs, "--out", png],
-                            timeout: 15,
-                          })
-                          if (!conv.ok) throw new Error(String(conv.stderr || conv.error || "sips failed").trim())
-                          const clip = await Process.RunAsync({
-                            program: "/usr/bin/osascript",
-                            args: ["-e", `set the clipboard to (read (POSIX file "${png}") as «class PNGf»)`],
-                            timeout: 15,
-                          })
-                          if (!clip.ok) throw new Error(String(clip.stderr || clip.error || "osascript failed").trim())
-                          Composer.Focus()
-                          Toast.Success("Image copied", "Press Cmd+V in the composer to attach as image")
-                        } catch (err) {
-                          Toast.Error("Copy to clipboard failed", String(err))
-                        }
+                      onPress: view.Handler(() => {
+                        const abs = item.src.startsWith("/")
+                          ? item.src
+                          : `${Composer.Directory()}/${item.src}`
+                        if (Composer.AttachFile({ path: abs })) Composer.Focus()
                       }),
                     }),
                   ],
                 ),
               )
             }
+            const tileBox = ui.box({ w: width, h: height, radius: 8, hoverGroup: true }, framed)
+            const draggable = isLocal
+              ? ui.dragItem(
+                  {
+                    group: "small-images-attach",
+                    data: item.src,
+                    label: item.label,
+                    onDragEnd: view.Handler((ev) => {
+                      if (!ev || ev.cancelled) return
+                      const abs = item.src.startsWith("/")
+                        ? item.src
+                        : `${Composer.Directory()}/${item.src}`
+                      if (Composer.AttachFile({ path: abs })) Composer.Focus()
+                    }),
+                  },
+                  [tileBox],
+                )
+              : tileBox
             return ui.col({ gap: 4 }, [
-              ui.box({ w: width, h: height, radius: 8, hoverGroup: true }, framed),
+              draggable,
               ui.text(item.label, { size: 12, color: "text-weak" }),
             ])
           }),
