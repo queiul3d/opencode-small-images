@@ -159,7 +159,7 @@ export default plugin.defineWindow((ctx) => {
                   },
                   [
                     ui.iconButton({
-                      icon: "attach",
+                      icon: "chat-plus",
                       size: "small",
                       label: `Attach ${item.label} to chat`,
                       help: "Attach to chat",
