@@ -1,6 +1,6 @@
 id = "small-images"
 name = "Small Images"
-version = "1.4.0"
+version = "1.4.1"
 contract = "1.22"
 entry = "init.ts"
 capabilities = ["process", "server-rpc"]

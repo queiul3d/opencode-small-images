@@ -44,20 +44,36 @@ export default plugin.defineWindow((ctx) => {
 
   async function loadAbsolute(entry, src) {
     // Fast path: server RPC reads the file in-process (no subprocess spawn).
+    // Retry briefly: right after a reload the RPC may not be registered yet
+    // (HTTP 400), which would otherwise fall back to slow `cat` permanently.
     if (typeof Server.RpcAsync === "function") {
-      try {
-        const res = await Server.RpcAsync("small-images", "read", { path: src })
-        if (res.ok && res.json?.data) {
-          entry.id = Images.FromEncoded(decodeBase64(res.json.data))
-          if (entry.id) {
-            entry.pending = false
-            changed.Fire()
-            return
+      for (let attempt = 0; attempt < 4 && !entry.id; attempt++) {
+        try {
+          const res = await Server.RpcAsync("small-images", "read", { path: src })
+          const data = res.ok ? (res.json?.data ?? res.json?.output?.data) : null
+          if (data) {
+            entry.id = Images.FromEncoded(decodeBase64(data))
+            if (entry.id) break
+          } else {
+            ConsoleSvc.Error(`small-images: rpc read not ok (attempt ${attempt + 1}) for ${src}`)
+          }
+        } catch (err) {
+          ConsoleSvc.Error(`small-images: rpc read failed (attempt ${attempt + 1}) for ${src}: ${err}`)
+        }
+        if (!entry.id && attempt < 3) {
+          try {
+            await task.wait(0.3)
+          } catch {
+            await new Promise((r) => setTimeout(r, 300))
           }
         }
-      } catch (err) {
-        ConsoleSvc.Error(`small-images: rpc read failed for ${src}: ${err}; falling back to cat`)
       }
+      if (entry.id) {
+        entry.pending = false
+        changed.Fire()
+        return
+      }
+      ConsoleSvc.Error(`small-images: rpc read exhausted retries for ${src}; falling back to cat`)
     }
     try {
       const out = await Process.RunAsync({
