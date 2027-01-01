@@ -31,6 +31,8 @@ export default plugin.defineWindow((ctx) => {
   const Images = ctx.GetService("Images")
   const Process = ctx.GetService("Process")
   const Composer = ctx.GetService("Composer")
+  const App = ctx.GetService("App")
+  const Toast = ctx.GetService("Toast")
   const ConsoleSvc = ctx.GetService("Console")
   const changed = ctx.CreateSignal()
   const cache = new Map() // src -> { id, error, pending, catError }
@@ -163,10 +165,32 @@ export default plugin.defineWindow((ctx) => {
                       size: "small",
                       label: `Attach ${item.label} to chat`,
                       help: "Attach to chat",
-                      onPress: view.Handler(() => {
-                        const id = Composer.AttachFile({ path: item.src })
-                        if (id) Composer.Focus()
-                        else Composer.InsertText(item.src)
+                      onPress: view.Handler(async () => {
+                        // No image-attach API exists (AttachFile makes a file
+                        // card), so copy the image to the clipboard as PNG;
+                        // pasting in the composer attaches it as an image.
+                        try {
+                          const abs = item.src.startsWith("/")
+                            ? item.src
+                            : `${Composer.Directory()}/${item.src}`
+                          const png = `${App.TempDir()}/attach.png`
+                          const conv = await Process.RunAsync({
+                            program: "/usr/bin/sips",
+                            args: ["-s", "format", "png", abs, "--out", png],
+                            timeout: 15,
+                          })
+                          if (!conv.ok) throw new Error(String(conv.stderr || conv.error || "sips failed").trim())
+                          const clip = await Process.RunAsync({
+                            program: "/usr/bin/osascript",
+                            args: ["-e", `set the clipboard to (read (POSIX file "${png}") as «class PNGf»)`],
+                            timeout: 15,
+                          })
+                          if (!clip.ok) throw new Error(String(clip.stderr || clip.error || "osascript failed").trim())
+                          Composer.Focus()
+                          Toast.Success("Image copied", "Press Cmd+V in the composer to attach as image")
+                        } catch (err) {
+                          Toast.Error("Copy to clipboard failed", String(err))
+                        }
                       }),
                     }),
                   ],
