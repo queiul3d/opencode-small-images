@@ -126,20 +126,26 @@ export default plugin.defineWindow((ctx) => {
         row.push({ item, aspect })
         sum += aspect
         if (sum >= targetSum || row.length >= 4) {
-          rows.push(row)
+          rows.push({ tiles: row, sum })
           row = []
           sum = 0
         }
       }
-      if (row.length) rows.push(row)
+      if (row.length) rows.push({ tiles: row, sum })
 
-      const tileFor = ({ item, aspect }) => {
+      // Incomplete final row (aspect sum below target): render at the
+      // target height, left-aligned, instead of stretching to full width
+      // (which makes a lone/empty tile below enormously tall).
+      const tileFor = ({ item, aspect }, fixed) => {
+        const tileW = Math.round(aspect * width)
+        const boxProps = fixed
+          ? { w: tileW, h: width }
+          : { w: "full", aspect }
         let framed
         if (item.status === "failed") {
           framed = ui.box(
             {
-              w: "full",
-              aspect,
+              ...boxProps,
               fill: "surface-2",
               border: "border-weak",
               radius: 8,
@@ -148,40 +154,55 @@ export default plugin.defineWindow((ctx) => {
             [ui.icon("image-off", { size: 24, color: "text-weak" })],
           )
         } else if (item.entry.id) {
-          framed = ui.box({ w: "full", aspect, radius: 8 }, [
+          framed = ui.box({ ...boxProps, radius: 8 }, [
             ui.image(
-              {
-                image: item.entry.id,
-                w: "full",
-                h: "full",
-                fit: "contain",
-                radius: 8,
-                preview: true,
-                label: item.label,
-              },
+              fixed
+                ? {
+                    image: item.entry.id,
+                    w: tileW,
+                    h: width,
+                    fit: "contain",
+                    radius: 8,
+                    preview: true,
+                    label: item.label,
+                  }
+                : {
+                    image: item.entry.id,
+                    w: "full",
+                    h: "full",
+                    fit: "contain",
+                    radius: 8,
+                    preview: true,
+                    label: item.label,
+                  },
               ui.text(item.label, { size: 12, color: "text-weak" }),
             ),
           ])
         } else {
           // Still loading via Process (no id yet): plain empty box.
           framed = ui.box({
-            w: "full",
-            aspect,
+            ...boxProps,
             fill: "surface-2",
             border: "border-weak",
             radius: 8,
           })
         }
-        return ui.col({ gap: 4, grow: aspect, shrink: true }, [
-          framed,
-          ui.text(item.label, { size: 12, color: "text-weak" }),
-        ])
+        return ui.col(
+          fixed ? { gap: 4 } : { gap: 4, grow: aspect, shrink: true },
+          [framed, ui.text(item.label, { size: 12, color: "text-weak" })],
+        )
       }
 
       return view.Memo("images", memoKey, () =>
         ui.col(
           { gap: 10 },
-          rows.map((r) => ui.row({ w: "full", gap: 10 }, r.map(tileFor))),
+          rows.map((r, idx) => {
+            const partial = idx === rows.length - 1 && r.sum < targetSum
+            return ui.row(
+              { w: "full", gap: 10 },
+              r.tiles.map((t) => tileFor(t, partial)),
+            )
+          }),
         ),
       )
     },
