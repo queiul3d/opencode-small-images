@@ -31,78 +31,10 @@ export default plugin.defineWindow((ctx) => {
   const Images = ctx.GetService("Images")
   const Process = ctx.GetService("Process")
   const ConsoleSvc = ctx.GetService("Console")
-  const Server = ctx.GetService("Server")
   const changed = ctx.CreateSignal()
   const cache = new Map() // src -> { id, error, pending, catError }
 
-  // Chunked base64 decode with yields between slices so no single frame
-  // slice blows the host's 250ms budget.
-  async function decodeBase64(data) {
-    const bin = atob(data)
-    const bytes = new Uint8Array(bin.length)
-    for (let i = 0; i < bin.length; i += 8192) {
-      const end = Math.min(i + 8192, bin.length)
-      for (let j = i; j < end; j++) bytes[j] = bin.charCodeAt(j)
-      if (end < bin.length && typeof task !== "undefined" && typeof task.wait === "function") {
-        await task.wait(0)
-      }
-    }
-    return bytes
-  }
-
-  async function rpcRead(src) {
-    const unwrap = (res) => (res.ok ? (res.json?.output?.data ?? res.json?.data ?? null) : null)
-    try {
-      const data = unwrap(await Server.RequestAsync("POST", "/api/rpc/small-images/read", { input: { path: src } }))
-      if (data) return data
-    } catch {}
-    if (typeof Server.RpcAsync === "function") {
-      try {
-        return unwrap(await Server.RpcAsync("small-images", "read", { path: src }))
-      } catch {}
-    }
-    return null
-  }
-
-  async function rpcStage(src) {
-    try {
-      const res = await Server.RequestAsync("POST", "/api/rpc/small-images/stage", { input: { path: src } })
-      return res.ok ? (res.json?.output?.rel ?? res.json?.rel ?? null) : null
-    } catch {
-      return null
-    }
-  }
-
   async function loadAbsolute(entry, src) {
-    // Fastest path: stage a copy inside the workspace, then native
-    // LoadWorkspace (host reads off disk + decodes off-thread, id is
-    // returned immediately so the tile renders without a JS byte decode).
-    const rel = await rpcStage(src)
-    if (rel) {
-      const id = Images.LoadWorkspace(rel, { maxSize: 1024 })
-      if (id) {
-        entry.id = id
-        entry.pending = false
-        changed.Fire()
-        return
-      }
-      ConsoleSvc.Error(`small-images: staged LoadWorkspace failed for ${rel}; falling back`)
-    }
-    const data = await rpcRead(src).catch(() => null)
-    if (data) {
-      try {
-        entry.id = Images.FromEncoded(await decodeBase64(data))
-      } catch (err) {
-        ConsoleSvc.Error(`small-images: decode failed for ${src}: ${err}; falling back to cat`)
-      }
-      if (entry.id) {
-        entry.pending = false
-        changed.Fire()
-        return
-      }
-    } else {
-      ConsoleSvc.Error(`small-images: rpc read unavailable for ${src}; falling back to cat`)
-    }
     try {
       const out = await Process.RunAsync({
         program: "cat",
