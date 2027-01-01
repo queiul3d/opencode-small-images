@@ -127,7 +127,7 @@ export default plugin.defineWindow((ctx) => {
                   },
                   [ui.icon("image-off", { size: 24, color: "text-weak" })],
                 ),
-                ui.text(item.label, { size: 12, color: "text-weak" }),
+                ui.text(item.label, { size: 10, color: "text-weak" }, { w: width, maxLines: 1, fadeOut: true, help: item.label }),
               ])
             }
             const height = heightOf(item) ?? siblingHeight
@@ -143,8 +143,9 @@ export default plugin.defineWindow((ctx) => {
                     radius: 8,
                     preview: true,
                     label: item.label,
+                    help: item.label,
                   },
-                  ui.text(item.label, { size: 12, color: "text-weak" }),
+                  ui.text(item.label, { size: 10, color: "text-weak" }, { w: width, maxLines: 1, fadeOut: true, help: item.label }),
                 )
               : ui.box({
                   w: width,
@@ -155,7 +156,7 @@ export default plugin.defineWindow((ctx) => {
                 })
             return ui.col({ gap: 4 }, [
               imageNode,
-              ui.text(item.label, { size: 12, color: "text-weak" }),
+              ui.text(item.label, { size: 10, color: "text-weak" }, { w: width, maxLines: 1, fadeOut: true, help: item.label }),
             ])
           }),
         ),
