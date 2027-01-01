@@ -195,11 +195,11 @@ export default plugin.defineWindow((ctx) => {
 
       return view.Memo("images", memoKey, () =>
         ui.col(
-          { gap: 10 },
+          { gap: 4 },
           rows.map((r, idx) => {
             const partial = idx === rows.length - 1 && r.sum < targetSum
             return ui.row(
-              { w: "full", gap: 10 },
+              { w: "full", gap: 4 },
               r.tiles.map((t) => tileFor(t, partial)),
             )
           }),
