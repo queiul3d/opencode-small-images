@@ -31,10 +31,34 @@ export default plugin.defineWindow((ctx) => {
   const Images = ctx.GetService("Images")
   const Process = ctx.GetService("Process")
   const ConsoleSvc = ctx.GetService("Console")
+  const Server = ctx.GetService("Server")
   const changed = ctx.CreateSignal()
   const cache = new Map() // src -> { id, error, pending, catError }
 
+  function decodeBase64(data) {
+    const bin = atob(data)
+    const bytes = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+    return bytes
+  }
+
   async function loadAbsolute(entry, src) {
+    // Fast path: server RPC reads the file in-process (no subprocess spawn).
+    if (typeof Server.RpcAsync === "function") {
+      try {
+        const res = await Server.RpcAsync("small-images", "read", { path: src })
+        if (res.ok && res.json?.data) {
+          entry.id = Images.FromEncoded(decodeBase64(res.json.data))
+          if (entry.id) {
+            entry.pending = false
+            changed.Fire()
+            return
+          }
+        }
+      } catch (err) {
+        ConsoleSvc.Error(`small-images: rpc read failed for ${src}: ${err}; falling back to cat`)
+      }
+    }
     try {
       const out = await Process.RunAsync({
         program: "cat",
