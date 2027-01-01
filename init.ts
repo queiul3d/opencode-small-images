@@ -136,7 +136,7 @@ export default plugin.defineWindow((ctx) => {
       // Incomplete final row (aspect sum below target): render at the
       // target height, left-aligned, instead of stretching to full width
       // (which makes a lone/empty tile below enormously tall).
-      const tileFor = ({ item, aspect }, fixed) => {
+      const tileFor = ({ item, aspect }, fixed, pct) => {
         const tileW = Math.round(aspect * width)
         const boxProps = fixed
           ? { w: tileW, h: width, help: item.label }
@@ -190,7 +190,7 @@ export default plugin.defineWindow((ctx) => {
           })
         }
         return ui.col(
-          fixed ? { gap: 4 } : { gap: 4, grow: aspect, shrink: true },
+          fixed ? { gap: 4 } : { gap: 4, w: `${pct}%` },
           [
             framed,
             ui.text(item.label, { size: 12, color: "text-weak" }, {
@@ -205,12 +205,12 @@ export default plugin.defineWindow((ctx) => {
 
       return view.Memo("images", memoKey, () =>
         ui.col(
-          { gap: 4 },
+          { gap: 4, w: "full" },
           rows.map((r, idx) => {
             const partial = idx === rows.length - 1 && r.sum < targetSum
             return ui.row(
               { w: "full", gap: 4 },
-              r.tiles.map((t) => tileFor(t, partial)),
+              r.tiles.map((t) => tileFor(t, partial, (t.aspect / r.sum) * 100)),
             )
           }),
         ),
