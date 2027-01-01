@@ -139,8 +139,8 @@ export default plugin.defineWindow((ctx) => {
       const tileFor = ({ item, aspect }, fixed) => {
         const tileW = Math.round(aspect * width)
         const boxProps = fixed
-          ? { w: tileW, h: width }
-          : { w: "full", aspect }
+          ? { w: tileW, h: width, help: item.label }
+          : { w: "full", aspect, help: item.label }
         let framed
         if (item.status === "failed") {
           framed = ui.box(
@@ -165,6 +165,7 @@ export default plugin.defineWindow((ctx) => {
                     radius: 8,
                     preview: true,
                     label: item.label,
+                    help: item.label,
                   }
                 : {
                     image: item.entry.id,
@@ -174,6 +175,7 @@ export default plugin.defineWindow((ctx) => {
                     radius: 8,
                     preview: true,
                     label: item.label,
+                    help: item.label,
                   },
               ui.text(item.label, { size: 12, color: "text-weak" }),
             ),
