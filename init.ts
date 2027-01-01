@@ -146,17 +146,13 @@ export default plugin.defineWindow((ctx) => {
                   },
                   ui.text(item.label, { size: 12, color: "text-weak" }),
                 )
-              : ui.box(
-                  {
-                    w: width,
-                    h: height,
-                    fill: "surface-2",
-                    border: "border-weak",
-                    radius: 8,
-                    center: true,
-                  },
-                  [ui.icon("image-off", { size: 28, color: "text-weak" })],
-                )
+              : ui.box({
+                  w: width,
+                  h: height,
+                  fill: "surface-2",
+                  border: "border-weak",
+                  radius: 8,
+                })
             return ui.col({ gap: 4 }, [
               imageNode,
               ui.text(item.label, { size: 12, color: "text-weak" }),
