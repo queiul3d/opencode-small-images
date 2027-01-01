@@ -195,6 +195,7 @@ export default plugin.defineWindow((ctx) => {
               w: fixed ? tileW : "full",
               maxLines: 1,
               fadeOut: true,
+              help: item.label,
             }),
           ],
         )

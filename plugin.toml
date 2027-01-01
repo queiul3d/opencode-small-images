@@ -1,6 +1,6 @@
 id = "small-images"
 name = "Small Images"
-version = "1.4.4"
+version = "1.4.5"
 contract = "1.22"
 entry = "init.ts"
 capabilities = ["process"]
