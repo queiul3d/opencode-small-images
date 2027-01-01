@@ -64,8 +64,30 @@ export default plugin.defineWindow((ctx) => {
     return null
   }
 
+  async function rpcStage(src) {
+    try {
+      const res = await Server.RequestAsync("POST", "/api/rpc/small-images/stage", { input: { path: src } })
+      return res.ok ? (res.json?.output?.rel ?? res.json?.rel ?? null) : null
+    } catch {
+      return null
+    }
+  }
+
   async function loadAbsolute(entry, src) {
-    // Fast path: server RPC reads the file in-process (no subprocess spawn).
+    // Fastest path: stage a copy inside the workspace, then native
+    // LoadWorkspace (host reads off disk + decodes off-thread, id is
+    // returned immediately so the tile renders without a JS byte decode).
+    const rel = await rpcStage(src)
+    if (rel) {
+      const id = Images.LoadWorkspace(rel, { maxSize: 1024 })
+      if (id) {
+        entry.id = id
+        entry.pending = false
+        changed.Fire()
+        return
+      }
+      ConsoleSvc.Error(`small-images: staged LoadWorkspace failed for ${rel}; falling back`)
+    }
     const data = await rpcRead(src).catch(() => null)
     if (data) {
       try {

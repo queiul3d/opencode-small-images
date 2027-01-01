@@ -25,6 +25,28 @@ export const SmallImages = Rpc.define({
         },
       },
     },
+    stage: {
+      input: {
+        type: "object",
+        properties: { path: { type: "string" } },
+        required: ["path"],
+        additionalProperties: false,
+      },
+      output: {
+        type: "object",
+        properties: { rel: { type: "string" } },
+        required: ["rel"],
+        additionalProperties: false,
+      },
+      errors: {
+        not_found: {
+          type: "object",
+          properties: { path: { type: "string" } },
+          required: ["path"],
+          additionalProperties: false,
+        },
+      },
+    },
   },
   events: {},
 })
