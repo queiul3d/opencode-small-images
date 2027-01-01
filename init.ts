@@ -133,19 +133,35 @@ export default plugin.defineWindow((ctx) => {
             }
             const height = heightOf(item) ?? siblingHeight
             const isLocal = !/^(https?:|data:)/i.test(item.src)
+            const imageNode = ui.image(
+              {
+                image: item.entry.id ?? undefined,
+                w: width,
+                h: height,
+                fit: "contain",
+                radius: 8,
+                preview: true,
+                label: item.label,
+              },
+              ui.text(item.label, { size: 12, color: "text-weak" }),
+            )
             const framed = [
-              ui.image(
-                {
-                  image: item.entry.id ?? undefined,
-                  w: width,
-                  h: height,
-                  fit: "contain",
-                  radius: 8,
-                  preview: true,
-                  label: item.label,
-                },
-                ui.text(item.label, { size: 12, color: "text-weak" }),
-              ),
+              isLocal
+                ? ui.dragItem(
+                    {
+                      group: "small-images-attach",
+                      data: item.src,
+                      onDragEnd: view.Handler((ev) => {
+                        if (!ev || ev.cancelled) return
+                        const abs = item.src.startsWith("/")
+                          ? item.src
+                          : `${Composer.Directory()}/${item.src}`
+                        if (Composer.AttachFile({ path: abs })) Composer.Focus()
+                      }),
+                    },
+                    [imageNode],
+                  )
+                : imageNode,
             ]
             if (isLocal) {
               framed.push(
@@ -175,25 +191,8 @@ export default plugin.defineWindow((ctx) => {
               )
             }
             const tileBox = ui.box({ w: width, h: height, radius: 8, hoverGroup: true }, framed)
-            const draggable = isLocal
-              ? ui.dragItem(
-                  {
-                    group: "small-images-attach",
-                    data: item.src,
-                    label: item.label,
-                    onDragEnd: view.Handler((ev) => {
-                      if (!ev || ev.cancelled) return
-                      const abs = item.src.startsWith("/")
-                        ? item.src
-                        : `${Composer.Directory()}/${item.src}`
-                      if (Composer.AttachFile({ path: abs })) Composer.Focus()
-                    }),
-                  },
-                  [tileBox],
-                )
-              : tileBox
             return ui.col({ gap: 4 }, [
-              draggable,
+              tileBox,
               ui.text(item.label, { size: 12, color: "text-weak" }),
             ])
           }),
