@@ -1,7 +1,7 @@
 id = "small-images"
 name = "Small Images"
-version = "1.4.10"
+version = "1.3.13"
 contract = "1.22"
 entry = "init.ts"
-capabilities = ["process", "windows"]
+capabilities = ["process"]
 description = "Render an ```images fenced block as small thumbnails that fit narrow screens; click a thumbnail for the full-size viewer."
