@@ -35,27 +35,51 @@ export default plugin.defineWindow((ctx) => {
   const changed = ctx.CreateSignal()
   const cache = new Map() // src -> { id, error, pending, catError }
 
-  async function loadAbsolute(entry, src) {
-    // Fast path: server RPC reads the file in-process (no subprocess spawn).
-    // Pass the base64 string straight to FromEncoded: decoding in JS here
-    // (char-by-char) blows the host's 250ms frame budget.
+  // Chunked base64 decode with yields between slices so no single frame
+  // slice blows the host's 250ms budget.
+  async function decodeBase64(data) {
+    const bin = atob(data)
+    const bytes = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i += 8192) {
+      const end = Math.min(i + 8192, bin.length)
+      for (let j = i; j < end; j++) bytes[j] = bin.charCodeAt(j)
+      if (end < bin.length && typeof task !== "undefined" && typeof task.wait === "function") {
+        await task.wait(0)
+      }
+    }
+    return bytes
+  }
+
+  async function rpcRead(src) {
+    const unwrap = (res) => (res.ok ? (res.json?.output?.data ?? res.json?.data ?? null) : null)
+    try {
+      const data = unwrap(await Server.RequestAsync("POST", "/api/rpc/small-images/read", { input: { path: src } }))
+      if (data) return data
+    } catch {}
     if (typeof Server.RpcAsync === "function") {
       try {
-        const res = await Server.RpcAsync("small-images", "read", { path: src })
-        const data = res.ok ? (res.json?.data ?? res.json?.output?.data) : null
-        if (data) {
-          entry.id = Images.FromEncoded(data)
-          if (entry.id) {
-            entry.pending = false
-            changed.Fire()
-            return
-          }
-        } else {
-          ConsoleSvc.Error(`small-images: rpc read not ok for ${src}; falling back to cat`)
-        }
+        return unwrap(await Server.RpcAsync("small-images", "read", { path: src }))
+      } catch {}
+    }
+    return null
+  }
+
+  async function loadAbsolute(entry, src) {
+    // Fast path: server RPC reads the file in-process (no subprocess spawn).
+    const data = await rpcRead(src).catch(() => null)
+    if (data) {
+      try {
+        entry.id = Images.FromEncoded(await decodeBase64(data))
       } catch (err) {
-        ConsoleSvc.Error(`small-images: rpc read failed for ${src}: ${err}; falling back to cat`)
+        ConsoleSvc.Error(`small-images: decode failed for ${src}: ${err}; falling back to cat`)
       }
+      if (entry.id) {
+        entry.pending = false
+        changed.Fire()
+        return
+      }
+    } else {
+      ConsoleSvc.Error(`small-images: rpc read unavailable for ${src}; falling back to cat`)
     }
     try {
       const out = await Process.RunAsync({
@@ -92,12 +116,7 @@ export default plugin.defineWindow((ctx) => {
       entry = { id: Images.Load(src, { maxSize: 1024 }), error: null, pending: false }
     } else if (src.startsWith("/")) {
       entry = { id: null, error: null, pending: true, catError: null }
-      // Start the load after this render slice, not inside it.
-      if (typeof task !== "undefined" && typeof task.defer === "function") {
-        task.defer(() => void loadAbsolute(entry, src))
-      } else {
-        void loadAbsolute(entry, src)
-      }
+      void loadAbsolute(entry, src)
     } else {
       const id = Images.LoadWorkspace(src, { maxSize: 1024 })
       entry = { id, error: id ? null : "unavailable in workspace", pending: false }
