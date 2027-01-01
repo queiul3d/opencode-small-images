@@ -35,45 +35,27 @@ export default plugin.defineWindow((ctx) => {
   const changed = ctx.CreateSignal()
   const cache = new Map() // src -> { id, error, pending, catError }
 
-  function decodeBase64(data) {
-    const bin = atob(data)
-    const bytes = new Uint8Array(bin.length)
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
-    return bytes
-  }
-
   async function loadAbsolute(entry, src) {
     // Fast path: server RPC reads the file in-process (no subprocess spawn).
-    // Retry briefly: right after a reload the RPC may not be registered yet
-    // (HTTP 400), which would otherwise fall back to slow `cat` permanently.
+    // Pass the base64 string straight to FromEncoded: decoding in JS here
+    // (char-by-char) blows the host's 250ms frame budget.
     if (typeof Server.RpcAsync === "function") {
-      for (let attempt = 0; attempt < 4 && !entry.id; attempt++) {
-        try {
-          const res = await Server.RpcAsync("small-images", "read", { path: src })
-          const data = res.ok ? (res.json?.data ?? res.json?.output?.data) : null
-          if (data) {
-            entry.id = Images.FromEncoded(decodeBase64(data))
-            if (entry.id) break
-          } else {
-            ConsoleSvc.Error(`small-images: rpc read not ok (attempt ${attempt + 1}) for ${src}`)
+      try {
+        const res = await Server.RpcAsync("small-images", "read", { path: src })
+        const data = res.ok ? (res.json?.data ?? res.json?.output?.data) : null
+        if (data) {
+          entry.id = Images.FromEncoded(data)
+          if (entry.id) {
+            entry.pending = false
+            changed.Fire()
+            return
           }
-        } catch (err) {
-          ConsoleSvc.Error(`small-images: rpc read failed (attempt ${attempt + 1}) for ${src}: ${err}`)
+        } else {
+          ConsoleSvc.Error(`small-images: rpc read not ok for ${src}; falling back to cat`)
         }
-        if (!entry.id && attempt < 3) {
-          try {
-            await task.wait(0.3)
-          } catch {
-            await new Promise((r) => setTimeout(r, 300))
-          }
-        }
+      } catch (err) {
+        ConsoleSvc.Error(`small-images: rpc read failed for ${src}: ${err}; falling back to cat`)
       }
-      if (entry.id) {
-        entry.pending = false
-        changed.Fire()
-        return
-      }
-      ConsoleSvc.Error(`small-images: rpc read exhausted retries for ${src}; falling back to cat`)
     }
     try {
       const out = await Process.RunAsync({
@@ -110,7 +92,12 @@ export default plugin.defineWindow((ctx) => {
       entry = { id: Images.Load(src, { maxSize: 1024 }), error: null, pending: false }
     } else if (src.startsWith("/")) {
       entry = { id: null, error: null, pending: true, catError: null }
-      void loadAbsolute(entry, src)
+      // Start the load after this render slice, not inside it.
+      if (typeof task !== "undefined" && typeof task.defer === "function") {
+        task.defer(() => void loadAbsolute(entry, src))
+      } else {
+        void loadAbsolute(entry, src)
+      }
     } else {
       const id = Images.LoadWorkspace(src, { maxSize: 1024 })
       entry = { id, error: id ? null : "unavailable in workspace", pending: false }
