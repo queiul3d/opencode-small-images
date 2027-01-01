@@ -125,7 +125,7 @@ export default plugin.defineWindow((ctx) => {
         const aspect = aspectOf(item) ?? defaultAspect
         row.push({ item, aspect })
         sum += aspect
-        if (sum >= targetSum) {
+        if (sum >= targetSum || row.length >= 4) {
           rows.push(row)
           row = []
           sum = 0
