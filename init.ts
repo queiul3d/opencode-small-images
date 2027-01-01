@@ -30,7 +30,6 @@ function parse(code) {
 export default plugin.defineWindow((ctx) => {
   const Images = ctx.GetService("Images")
   const Process = ctx.GetService("Process")
-  const Composer = ctx.GetService("Composer")
   const ConsoleSvc = ctx.GetService("Console")
   const changed = ctx.CreateSignal()
   const cache = new Map() // src -> { id, error, pending, catError }
@@ -132,73 +131,19 @@ export default plugin.defineWindow((ctx) => {
               ])
             }
             const height = heightOf(item) ?? siblingHeight
-            const isLocal = !/^(https?:|data:)/i.test(item.src)
-            const imageNode = ui.image(
-              {
-                image: item.entry.id ?? undefined,
-                w: width,
-                h: height,
-                fit: "contain",
-                radius: 8,
-                preview: true,
-                label: item.label,
-              },
-              ui.text(item.label, { size: 12, color: "text-weak" }),
-            )
-            let framedNode = imageNode
-            if (isLocal && typeof ui.dragItem === "function") {
-              try {
-                framedNode = ui.dragItem(
-                  {
-                    group: "small-images-attach",
-                    data: item.src,
-                    onDragEnd: view.Handler((ev) => {
-                      if (!ev || ev.cancelled) return
-                      const abs = item.src.startsWith("/")
-                        ? item.src
-                        : `${Composer.Directory()}/${item.src}`
-                      if (typeof Composer.AttachFile === "function" && Composer.AttachFile({ path: abs }))
-                        Composer.Focus()
-                    }),
-                  },
-                  [imageNode],
-                )
-              } catch (err) {
-                ConsoleSvc.Error(`small-images: dragItem failed: ${err}`)
-              }
-            }
-            const framed = [framedNode]
-            if (isLocal) {
-              framed.push(
-                ui.box(
-                  {
-                    pin: { top: 6, right: 6 },
-                    fill: "surface-1",
-                    border: "border-weak",
-                    radius: 8,
-                    revealOnHover: true,
-                  },
-                  [
-                    ui.iconButton({
-                      icon: "chat-plus",
-                      size: "small",
-                      label: `Attach ${item.label} to chat`,
-                      help: "Attach to chat",
-                      onPress: view.Handler(() => {
-                        const abs = item.src.startsWith("/")
-                          ? item.src
-                          : `${Composer.Directory()}/${item.src}`
-                        if (typeof Composer.AttachFile === "function" && Composer.AttachFile({ path: abs }))
-                          Composer.Focus()
-                      }),
-                    }),
-                  ],
-                ),
-              )
-            }
-            const tileBox = ui.box({ w: width, h: height, radius: 8, hoverGroup: true }, framed)
             return ui.col({ gap: 4 }, [
-              tileBox,
+              ui.image(
+                {
+                  image: item.entry.id ?? undefined,
+                  w: width,
+                  h: height,
+                  fit: "contain",
+                  radius: 8,
+                  preview: true,
+                  label: item.label,
+                },
+                ui.text(item.label, { size: 12, color: "text-weak" }),
+              ),
               ui.text(item.label, { size: 12, color: "text-weak" }),
             ])
           }),
