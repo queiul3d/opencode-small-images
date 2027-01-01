@@ -145,24 +145,29 @@ export default plugin.defineWindow((ctx) => {
               },
               ui.text(item.label, { size: 12, color: "text-weak" }),
             )
-            const framed = [
-              isLocal
-                ? ui.dragItem(
-                    {
-                      group: "small-images-attach",
-                      data: item.src,
-                      onDragEnd: view.Handler((ev) => {
-                        if (!ev || ev.cancelled) return
-                        const abs = item.src.startsWith("/")
-                          ? item.src
-                          : `${Composer.Directory()}/${item.src}`
-                        if (Composer.AttachFile({ path: abs })) Composer.Focus()
-                      }),
-                    },
-                    [imageNode],
-                  )
-                : imageNode,
-            ]
+            let framedNode = imageNode
+            if (isLocal && typeof ui.dragItem === "function") {
+              try {
+                framedNode = ui.dragItem(
+                  {
+                    group: "small-images-attach",
+                    data: item.src,
+                    onDragEnd: view.Handler((ev) => {
+                      if (!ev || ev.cancelled) return
+                      const abs = item.src.startsWith("/")
+                        ? item.src
+                        : `${Composer.Directory()}/${item.src}`
+                      if (typeof Composer.AttachFile === "function" && Composer.AttachFile({ path: abs }))
+                        Composer.Focus()
+                    }),
+                  },
+                  [imageNode],
+                )
+              } catch (err) {
+                ConsoleSvc.Error(`small-images: dragItem failed: ${err}`)
+              }
+            }
+            const framed = [framedNode]
             if (isLocal) {
               framed.push(
                 ui.box(
@@ -183,7 +188,8 @@ export default plugin.defineWindow((ctx) => {
                         const abs = item.src.startsWith("/")
                           ? item.src
                           : `${Composer.Directory()}/${item.src}`
-                        if (Composer.AttachFile({ path: abs })) Composer.Focus()
+                        if (typeof Composer.AttachFile === "function" && Composer.AttachFile({ path: abs }))
+                          Composer.Focus()
                       }),
                     }),
                   ],
