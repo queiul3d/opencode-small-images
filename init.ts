@@ -133,7 +133,7 @@ export default plugin.defineWindow((ctx) => {
             }
             const height = heightOf(item) ?? siblingHeight
             const isLocal = !/^(https?:|data:)/i.test(item.src)
-            const tile = [
+            const framed = [
               ui.image(
                 {
                   image: item.entry.id ?? undefined,
@@ -146,24 +146,37 @@ export default plugin.defineWindow((ctx) => {
                 },
                 ui.text(item.label, { size: 12, color: "text-weak" }),
               ),
-              ui.text(item.label, { size: 12, color: "text-weak" }),
             ]
             if (isLocal) {
-              tile.push(
-                ui.button({
-                  text: "Attach",
-                  icon: "attach",
-                  size: "small",
-                  label: `Attach ${item.label} to chat`,
-                  onPress: view.Handler(() => {
-                    const id = Composer.AttachFile({ path: item.src })
-                    if (id) Composer.Focus()
-                    else Composer.InsertText(item.src)
-                  }),
-                }),
+              framed.push(
+                ui.box(
+                  {
+                    pin: { top: 6, right: 6 },
+                    fill: "surface-1",
+                    border: "border-weak",
+                    radius: 8,
+                    revealOnHover: true,
+                  },
+                  [
+                    ui.iconButton({
+                      icon: "attach",
+                      size: "small",
+                      label: `Attach ${item.label} to chat`,
+                      help: "Attach to chat",
+                      onPress: view.Handler(() => {
+                        const id = Composer.AttachFile({ path: item.src })
+                        if (id) Composer.Focus()
+                        else Composer.InsertText(item.src)
+                      }),
+                    }),
+                  ],
+                ),
               )
             }
-            return ui.col({ gap: 4 }, tile)
+            return ui.col({ gap: 4 }, [
+              ui.box({ w: width, h: height, radius: 8, hoverGroup: true }, framed),
+              ui.text(item.label, { size: 12, color: "text-weak" }),
+            ])
           }),
         ),
       )
