@@ -2,8 +2,10 @@ import plugin from "@opencode/plugin"
 import ui from "@opencode/ui"
 
 // ```images block: one image per line (plain path/URL or ![alt](src)).
-// Thumbnails render side by side in a wrapping row.
-// Optional first line: `# width=160` sets the thumbnail width in points.
+// Renders as justified rows: each row fills the pane width with tiles at
+// one uniform height, widths proportional to aspect ratio.
+// Optional first line: `# width=160` sets the target row height in points
+// at a 640pt reference pane width (rows break at aspect-sum 640/width).
 // Absolute local paths are read via Process (cat -> bytes -> FromEncoded)
 // because Images.Load/LoadWorkspace confine files to the active workspace.
 const DEFAULT_WIDTH = 160
@@ -101,63 +103,85 @@ export default plugin.defineWindow((ctx) => {
         .map((i) => `${i.src}:${i.status}:${i.state?.width ?? ""}x${i.state?.height ?? ""}`)
         .join(",")}`
 
-      const heightOf = (item) => {
+      // Justified rows: tile widths grow in proportion to aspect ratio and
+      // each tile box carries that aspect, so every tile in a row lands at
+      // the same height and the row fills the pane width exactly (no
+      // measured container width needed). `# width=N` sets the target row
+      // height at a 640pt reference pane width: rows break once their
+      // aspect sum reaches 640/N (default width 160 -> sum 4).
+      const aspectOf = (item) => {
         const st = item.state
-        return item.status === "loaded" && st?.width
-          ? Math.max(60, Math.min(480, Math.round((width * (st.height ?? width)) / st.width)))
-          : null
+        return item.status === "loaded" && st?.width && st?.height ? st.width / st.height : null
       }
-      // Failed/loading tiles match their loaded neighbours; default box otherwise.
-      const siblingHeight = loaded.map(heightOf).find((h) => h != null) ?? 170
+      const knownAspects = loaded.map(aspectOf).filter((a) => a != null).sort((a, b) => a - b)
+      const defaultAspect = knownAspects.length
+        ? knownAspects[Math.floor(knownAspects.length / 2)]
+        : 1
+      const targetSum = Math.max(1, 640 / width)
+      const rows = []
+      let row = []
+      let sum = 0
+      for (const item of loaded) {
+        const aspect = aspectOf(item) ?? defaultAspect
+        row.push({ item, aspect })
+        sum += aspect
+        if (sum >= targetSum) {
+          rows.push(row)
+          row = []
+          sum = 0
+        }
+      }
+      if (row.length) rows.push(row)
+
+      const tileFor = ({ item, aspect }) => {
+        let framed
+        if (item.status === "failed") {
+          framed = ui.box(
+            {
+              w: "full",
+              aspect,
+              fill: "surface-2",
+              border: "border-weak",
+              radius: 8,
+              center: true,
+            },
+            [ui.icon("image-off", { size: 24, color: "text-weak" })],
+          )
+        } else if (item.entry.id) {
+          framed = ui.box({ w: "full", aspect, radius: 8 }, [
+            ui.image(
+              {
+                image: item.entry.id,
+                w: "full",
+                h: "full",
+                fit: "contain",
+                radius: 8,
+                preview: true,
+                label: item.label,
+              },
+              ui.text(item.label, { size: 12, color: "text-weak" }),
+            ),
+          ])
+        } else {
+          // Still loading via Process (no id yet): plain empty box.
+          framed = ui.box({
+            w: "full",
+            aspect,
+            fill: "surface-2",
+            border: "border-weak",
+            radius: 8,
+          })
+        }
+        return ui.col({ gap: 4, grow: aspect, shrink: true }, [
+          framed,
+          ui.text(item.label, { size: 12, color: "text-weak" }),
+        ])
+      }
 
       return view.Memo("images", memoKey, () =>
-        ui.row(
-          { gap: 10, wrap: true },
-          loaded.map((item) => {
-            if (item.status === "failed") {
-              return ui.col({ gap: 4 }, [
-                ui.box(
-                  {
-                    w: width,
-                    h: siblingHeight,
-                    fill: "surface-2",
-                    border: "border-weak",
-                    radius: 8,
-                    center: true,
-                  },
-                  [ui.icon("image-off", { size: 24, color: "text-weak" })],
-                ),
-                ui.text(item.label, { size: 12, color: "text-weak" }),
-              ])
-            }
-            const height = heightOf(item) ?? siblingHeight
-            // ui.image throws without an image or src, so while an absolute
-            // path is still loading via Process (no id yet) show a box instead.
-            const imageNode = item.entry.id
-              ? ui.image(
-                  {
-                    image: item.entry.id,
-                    w: width,
-                    h: height,
-                    fit: "contain",
-                    radius: 8,
-                    preview: true,
-                    label: item.label,
-                  },
-                  ui.text(item.label, { size: 12, color: "text-weak" }),
-                )
-              : ui.box({
-                  w: width,
-                  h: height,
-                  fill: "surface-2",
-                  border: "border-weak",
-                  radius: 8,
-                })
-            return ui.col({ gap: 4 }, [
-              imageNode,
-              ui.text(item.label, { size: 12, color: "text-weak" }),
-            ])
-          }),
+        ui.col(
+          { gap: 10 },
+          rows.map((r) => ui.row({ w: "full", gap: 10 }, r.map(tileFor))),
         ),
       )
     },
