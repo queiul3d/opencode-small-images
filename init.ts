@@ -189,7 +189,14 @@ export default plugin.defineWindow((ctx) => {
         }
         return ui.col(
           fixed ? { gap: 4 } : { gap: 4, grow: aspect, shrink: true },
-          [framed, ui.text(item.label, { size: 12, color: "text-weak" })],
+          [
+            framed,
+            ui.text(item.label, { size: 12, color: "text-weak" }, {
+              w: fixed ? tileW : "full",
+              maxLines: 1,
+              fadeOut: true,
+            }),
+          ],
         )
       }
 
