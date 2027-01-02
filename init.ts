@@ -280,6 +280,7 @@ export default plugin.defineWindow((ctx) => {
                     ui.iconButton({
                       icon: favCache.get(item.src) === true ? "favorite-filled" : "favorite",
                       size: "small",
+                      ...(favCache.get(item.src) === true ? { color: ui.hex("#FFC400") } : {}),
                       pressed: favCache.get(item.src) === true,
                       label:
                         favCache.get(item.src) === true
