@@ -31,6 +31,10 @@ export default plugin.defineWindow((ctx) => {
   const Images = ctx.GetService("Images")
   const Process = ctx.GetService("Process")
   const ConsoleSvc = ctx.GetService("Console")
+  let WorkspaceSvc = null
+  try {
+    WorkspaceSvc = ctx.GetService("Workspace")
+  } catch {}
   const changed = ctx.CreateSignal()
   const cache = new Map() // src -> { id, error, pending, catError }
 
@@ -154,8 +158,38 @@ export default plugin.defineWindow((ctx) => {
                   border: "border-weak",
                   radius: 8,
                 })
+            const isLocal = !/^(https?:|data:)/i.test(item.src)
+            const framed = [imageNode]
+            if (isLocal && WorkspaceSvc && typeof WorkspaceSvc.OpenFile === "function") {
+              framed.push(
+                ui.box(
+                  {
+                    pin: { top: 6, right: 6 },
+                    fill: "surface-1",
+                    border: "border-weak",
+                    radius: 8,
+                    revealOnHover: true,
+                  },
+                  [
+                    ui.iconButton({
+                      icon: "open-preview",
+                      size: "small",
+                      label: `Open ${item.label} in file preview`,
+                      help: "Open in file preview",
+                      onPress: view.Handler(() => {
+                        try {
+                          if (props.sessionId) WorkspaceSvc.OpenFile(props.sessionId, item.src)
+                        } catch (err) {
+                          ConsoleSvc.Error(`small-images: OpenFile failed for ${item.src}: ${err}`)
+                        }
+                      }),
+                    }),
+                  ],
+                ),
+              )
+            }
             return ui.col({ gap: 4 }, [
-              imageNode,
+              ui.box({ w: width, h: height, radius: 8, hoverGroup: true }, framed),
               ui.text(item.label, { size: 10, color: "text-weak" }, { w: width, maxLines: 1, fadeOut: true, help: item.label }),
             ])
           }),
