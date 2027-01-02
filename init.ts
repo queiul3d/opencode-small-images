@@ -278,11 +278,14 @@ export default plugin.defineWindow((ctx) => {
                   },
                   [
                     ui.iconButton({
-                      icon: "favorite",
+                      icon: favCache.get(item.src) === true ? "favorite-filled" : "favorite",
                       size: "small",
                       pressed: favCache.get(item.src) === true,
-                      label: `Favorite ${item.label} in Folio`,
-                      help: "Favorite in Folio",
+                      label:
+                        favCache.get(item.src) === true
+                          ? `Unfavorite ${item.label} in Folio`
+                          : `Favorite ${item.label} in Folio`,
+                      help: favCache.get(item.src) === true ? "Unfavorite in Folio" : "Favorite in Folio",
                       onPress: view.Handler(async () => {
                         try {
                           const next = !(favCache.get(item.src) === true)
