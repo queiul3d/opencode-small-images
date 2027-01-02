@@ -42,31 +42,50 @@ export default plugin.defineWindow((ctx) => {
   const changed = ctx.CreateSignal()
   const cache = new Map() // src -> { id, error, pending, catError }
 
-  // Folio favorites: media.favorite in ~/.folio/folio.db, keyed by the
-  // UUID in the media filename. Toggled via sqlite3 (same DB the Folio
-  // MCP set_favorite writes).
+  // Folio favorites via Folio's HTTP API (so Folio itself updates its
+  // state/UI), keyed by the UUID in the media filename:
+  //   GET  /api/media/<id>            -> { ..., favorite: bool }
+  //   PUT  /api/media/<id>/favorite   -> { ..., favorite: bool }
+  //        header X-Folio: 1, body {"favorite": bool}
+  // Base URL is discovered from ~/.folio/server.json.
   const favCache = new Map() // src -> boolean
   const favPending = new Set()
+  const favBaseCache = new Map() // home -> base url
   function folioInfo(src) {
     const m = src.match(/^(.+)\/\.folio\/media\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.[A-Za-z0-9]+$/i)
-    return m ? { db: `${m[1]}/.folio/folio.db`, id: m[2] } : null
+    return m ? { home: m[1], id: m[2] } : null
   }
-  async function favQuery(src, info, sql) {
-    const out = await Process.RunAsync({
-      program: "/usr/bin/sqlite3",
-      args: [info.db, sql],
-      timeout: 10,
-    })
-    if (!out.ok) throw new Error(String(out.stderr || out.error || "sqlite3 failed").trim())
-    const lines = String(out.stdout || "").trim().split(/\s*\n/).filter(Boolean)
-    return lines[lines.length - 1] === "1"
+  async function folioBase(info) {
+    if (favBaseCache.has(info.home)) return favBaseCache.get(info.home)
+    let base = "http://127.0.0.1:17530"
+    try {
+      const out = await Process.RunAsync({
+        program: "cat",
+        args: [`${info.home}/.folio/server.json`],
+        timeout: 10,
+      })
+      const m = String(out.stdout || "").match(/"url"\s*:\s*"([^"]+)"/)
+      if (m) base = m[1]
+    } catch {}
+    favBaseCache.set(info.home, base)
+    return base
+  }
+  async function favRequest(info, method, path, body) {
+    const base = await folioBase(info)
+    const args = ["-s", "-X", method, `${base}${path}`]
+    if (body) args.push("-H", "Content-Type: application/json", "-H", "X-Folio: 1", "-d", JSON.stringify(body))
+    const out = await Process.RunAsync({ program: "/usr/bin/curl", args, timeout: 10 })
+    if (!out.ok) throw new Error(String(out.stderr || out.error || "curl failed").trim())
+    const m = String(out.stdout || "").match(/"favorite"\s*:\s*(true|false)/)
+    if (!m) throw new Error(`unexpected Folio response for ${path}`)
+    return m[1] === "true"
   }
   function ensureFavState(src, info) {
     if (!info || favCache.has(src) || favPending.has(src)) return
     favPending.add(src)
     void (async () => {
       try {
-        favCache.set(src, await favQuery(src, info, `SELECT favorite FROM media WHERE id='${info.id}';`))
+        favCache.set(src, await favRequest(info, "GET", `/api/media/${info.id}`))
       } catch (err) {
         ConsoleSvc.Error(`small-images: favorite query failed for ${src}: ${err}`)
       } finally {
@@ -266,12 +285,11 @@ export default plugin.defineWindow((ctx) => {
                       help: "Favorite in Folio",
                       onPress: view.Handler(async () => {
                         try {
-                          const now = await favQuery(
+                          const next = !(favCache.get(item.src) === true)
+                          favCache.set(
                             item.src,
-                            folio,
-                            `UPDATE media SET favorite=1-favorite WHERE id='${folio.id}'; SELECT favorite FROM media WHERE id='${folio.id}';`,
+                            await favRequest(folio, "PUT", `/api/media/${folio.id}/favorite`, { favorite: next }),
                           )
-                          favCache.set(item.src, now)
                         } catch (err) {
                           ConsoleSvc.Error(`small-images: favorite toggle failed for ${item.src}: ${err}`)
                         }
