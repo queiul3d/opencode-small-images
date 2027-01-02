@@ -42,6 +42,40 @@ export default plugin.defineWindow((ctx) => {
   const changed = ctx.CreateSignal()
   const cache = new Map() // src -> { id, error, pending, catError }
 
+  // Folio favorites: media.favorite in ~/.folio/folio.db, keyed by the
+  // UUID in the media filename. Toggled via sqlite3 (same DB the Folio
+  // MCP set_favorite writes).
+  const favCache = new Map() // src -> boolean
+  const favPending = new Set()
+  function folioInfo(src) {
+    const m = src.match(/^(.+)\/\.folio\/media\/([0-9a-f]{36})\.[A-Za-z0-9]+$/)
+    return m ? { db: `${m[1]}/.folio/folio.db`, id: m[2] } : null
+  }
+  async function favQuery(src, info, sql) {
+    const out = await Process.RunAsync({
+      program: "/usr/bin/sqlite3",
+      args: [info.db, sql],
+      timeout: 10,
+    })
+    if (!out.ok) throw new Error(String(out.stderr || out.error || "sqlite3 failed").trim())
+    const lines = String(out.stdout || "").trim().split(/\s*\n/).filter(Boolean)
+    return lines[lines.length - 1] === "1"
+  }
+  function ensureFavState(src, info) {
+    if (!info || favCache.has(src) || favPending.has(src)) return
+    favPending.add(src)
+    void (async () => {
+      try {
+        favCache.set(src, await favQuery(src, info, `SELECT favorite FROM media WHERE id='${info.id}';`))
+      } catch (err) {
+        ConsoleSvc.Error(`small-images: favorite query failed for ${src}: ${err}`)
+      } finally {
+        favPending.delete(src)
+        changed.Fire()
+      }
+    })()
+  }
+
   async function loadAbsolute(entry, src) {
     try {
       const out = await Process.RunAsync({
@@ -203,6 +237,45 @@ export default plugin.defineWindow((ctx) => {
                         } catch (err) {
                           ConsoleSvc.Error(`small-images: OpenFile failed for ${item.src}: ${err}`)
                         }
+                      }),
+                    }),
+                  ],
+                ),
+              )
+            }
+            // Outside-workspace Folio files: favorite (star) button instead
+              // of the workspace preview button.
+            const folio = !insidePath && isLocal ? folioInfo(item.src) : null
+            if (folio) {
+              ensureFavState(item.src, folio)
+              framed.push(
+                ui.box(
+                  {
+                    pin: { top: 6, right: 6 },
+                    fill: "surface-1",
+                    border: "border-weak",
+                    radius: 8,
+                    revealOnHover: true,
+                  },
+                  [
+                    ui.iconButton({
+                      icon: "favorite",
+                      size: "small",
+                      pressed: favCache.get(item.src) === true,
+                      label: `Favorite ${item.label} in Folio`,
+                      help: "Favorite in Folio",
+                      onPress: view.Handler(async () => {
+                        try {
+                          const now = await favQuery(
+                            item.src,
+                            folio,
+                            `UPDATE media SET favorite=1-favorite WHERE id='${folio.id}'; SELECT favorite FROM media WHERE id='${folio.id}';`,
+                          )
+                          favCache.set(item.src, now)
+                        } catch (err) {
+                          ConsoleSvc.Error(`small-images: favorite toggle failed for ${item.src}: ${err}`)
+                        }
+                        changed.Fire()
                       }),
                     }),
                   ],
