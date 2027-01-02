@@ -48,7 +48,7 @@ export default plugin.defineWindow((ctx) => {
   const favCache = new Map() // src -> boolean
   const favPending = new Set()
   function folioInfo(src) {
-    const m = src.match(/^(.+)\/\.folio\/media\/([0-9a-f]{36})\.[A-Za-z0-9]+$/)
+    const m = src.match(/^(.+)\/\.folio\/media\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.[A-Za-z0-9]+$/i)
     return m ? { db: `${m[1]}/.folio/folio.db`, id: m[2] } : null
   }
   async function favQuery(src, info, sql) {
