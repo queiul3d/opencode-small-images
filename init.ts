@@ -176,9 +176,28 @@ export default plugin.defineWindow((ctx) => {
                       size: "small",
                       label: `Open ${item.label} in file preview`,
                       help: "Open in file preview",
-                      onPress: view.Handler(() => {
+                      onPress: view.Handler(async () => {
                         try {
-                          if (props.sessionId) WorkspaceSvc.OpenFile(props.sessionId, item.src)
+                          if (!props.sessionId) return
+                          let path = item.src
+                          if (item.src.startsWith("/")) {
+                            // OpenFile is workspace-confined: stage a copy
+                            // inside the workspace, then preview that.
+                            const name = item.src.split("/").pop().replace(/[^A-Za-z0-9._-]/g, "_")
+                            const out = await Process.RunAsync({
+                              program: "cat",
+                              args: [item.src],
+                              encoding: "bytes",
+                              timeout: 15,
+                            })
+                            if (!out.ok || !out.stdoutBytes) throw new Error("could not read image file")
+                            path = `.small-images-preview/${name}`
+                            try {
+                              await WorkspaceSvc.CreateDirAsync(".small-images-preview")
+                            } catch {}
+                            await WorkspaceSvc.WriteFileAsync(path, out.stdoutBytes)
+                          }
+                          WorkspaceSvc.OpenFile(props.sessionId, path, { preview: true })
                         } catch (err) {
                           ConsoleSvc.Error(`small-images: OpenFile failed for ${item.src}: ${err}`)
                         }
